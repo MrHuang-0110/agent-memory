@@ -1,0 +1,42 @@
+# ===== Python =====
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ===== Node / Electron =====
+node_modules/
+dist/
+dist-electron/
+out/
+release/
+
+# ===== 构建产物 =====
+build/
+*.spec
+*.exe
+
+# ===== 环境与密钥 =====
+.env
+.env.*
+!.env.example
+*.local
+
+# ===== 记忆数据（若记忆根目录位于项目内）=====
+.everos/
+memory-data/
+*.db
+*.lance
+.lancedb/
+
+# ===== Reasonix 本地配置（不提交）=====
+.reasonix/
+
+# ===== 系统 =====
+Thumbs.db
+.DS_Store

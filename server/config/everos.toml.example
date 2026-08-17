@@ -1,0 +1,76 @@
+# ============================================================
+#  MemoryHub — EverOS 配置模板（只需配置一个 LLM）
+# ------------------------------------------------------------
+#  将本文件内容生成到记忆根目录：~/.everos/everos.toml
+#  （可用 scripts\configure-llm.bat 一键生成，或手动填写）
+#
+#  本模板以「阿里云百炼 DashScope」为例：一个 API Key 复用
+#  于 LLM / Embedding / Rerank 三个 provider，即"只配置一个
+#  LLM 模型即可自动管理"。OpenRouter / Ollama 备选见下方注释。
+# ============================================================
+
+[memory]
+# 记忆分桶与展示时区（可按需改 "UTC"）
+timezone = "Asia/Shanghai"
+
+[api]
+# 仅本机回环，EverOS 无内置鉴权（对外暴露前请自行加网关）
+host = "127.0.0.1"
+port = 8000
+
+# ============ LLM：记忆提取 / 整理 / 用户画像 的核心模型 ============
+# DashScope（百炼，推荐）:
+#   base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+#   model    = "qwen-plus"
+# OpenRouter:
+#   base_url = "https://openrouter.ai/api/v1"
+#   model    = "openai/gpt-4.1-mini"
+# Ollama（本地）:
+#   base_url = "http://localhost:11434/v1"
+#   model    = "qwen2.5:7b"
+[llm]
+model = "qwen-plus"
+api_key = "<YOUR_API_KEY>"
+base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+
+# ============ Embedding：向量 / 混合检索（建议复用同一 key） ============
+# DashScope: model = "text-embedding-v4"   base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+# OpenRouter 无 embedding；Ollama: model = "bge-m3"  base_url = "http://localhost:11434/v1"
+[embedding]
+model = "text-embedding-v4"
+api_key = "<YOUR_API_KEY>"
+base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+timeout_seconds = 30.0
+max_retries     = 3
+batch_size      = 10
+max_concurrent  = 5
+
+# ============ Rerank：agentic 检索 / 知识 Wiki（可选，建议复用同一 key） ============
+# DashScope 需 model = "gte-rerank-v2"（当前官方推荐，兼容 gte-rerank）
+[rerank]
+provider = "dashscope"
+model = "gte-rerank-v2"
+api_key = "<YOUR_API_KEY>"
+base_url = "https://dashscope.aliyuncs.com"
+timeout_seconds = 30.0
+max_retries     = 3
+batch_size      = 10
+max_concurrent  = 5
+
+# ============ Multimodal：图片 / PDF / 音频 解析（可选） ============
+# 不配置则不启用多模态摄取；未安装 everos[multimodal] 时相关接口返回 503。
+[multimodal]
+model = "qwen-vl-plus"
+api_key = "<YOUR_API_KEY>"
+base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+max_concurrency = 4
+
+# ============ 记忆模式 ============
+# "agent" = 用户记忆（对话）+ Agent 记忆（轨迹/技能）双轨
+# "chat"  = 仅用户对话记忆
+[memorize]
+mode = "agent"
+
+# ============ 以下使用 EverOS 代码默认值，可留空不写 ============
+# [sqlite] / [lancedb] / [boundary_detection] / [knowledge] /
+# [clustering] / [cascade] / [observability] 均可省略
