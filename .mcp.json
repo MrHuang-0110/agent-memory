@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "memoryhub": {
+      "command": "python",
+      "args": ["E:\\memory-data\\mcp\\server.py"],
+      "env": {
+        "MEMORYHUB_BASE_URL": "http://127.0.0.1:8000",
+        "MEMORYHUB_APP_ID": "memoryhub",
+        "MEMORYHUB_DEFAULT_USER": "XianGe",
+        "MEMORYHUB_DEFAULT_PROJECT": "default"
+      }
+    }
+  }
+}
