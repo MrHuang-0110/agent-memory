@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 import urllib.request
@@ -26,6 +27,29 @@ if sys.stderr and hasattr(sys.stderr, "reconfigure"):
 
 DEFAULT_BASE = os.environ.get("MEMORYHUB_BASE_URL", "http://127.0.0.1:8000")
 DEFAULT_APP = os.environ.get("MEMORYHUB_APP_ID", "memoryhub")
+
+# EverOS 对 app_id/project_id/sender_id 的合法字符集（PathSafeId）与长度限制
+_ID_RE = re.compile(r"^[a-zA-Z0-9_.@+-]{1,128}$")
+_FORBIDDEN_IDS = {".", ".."}
+
+
+def clean_id(value, fallback: str = "default") -> str:
+    """返回合法 id；非法时返回 fallback（用于 user/project 默认值推断）。"""
+    v = str(value or "").strip()
+    if _ID_RE.fullmatch(v) and v not in _FORBIDDEN_IDS:
+        return v
+    return fallback
+
+
+def require_id(value, field: str) -> str:
+    """严格校验 id，非法抛 EverosError（MCP/脚本的纵深防御，不依赖 EverOS 侧）。"""
+    v = clean_id(value, "")
+    if not v:
+        raise EverosError(
+            422, "INVALID_ID",
+            f"{field} 非法：{value!r}（仅允许 [a-zA-Z0-9_.@+-]，长度 1-128，且不能为 . 或 ..）",
+        )
+    return v
 
 
 class EverosError(RuntimeError):
@@ -87,6 +111,11 @@ class EverosClient:
         defer_extraction: bool = False,
     ) -> dict[str, Any]:
         """追加消息到会话缓冲。boundary detector 自动触发提取；defer 时纯累积。"""
+        session_id = require_id(session_id, "session_id")
+        app_id = require_id(app_id, "app_id")
+        project_id = require_id(project_id, "project_id")
+        for m in messages:
+            m["sender_id"] = require_id(m.get("sender_id") or "", "sender_id")
         return self._post(
             "/api/v2/memory/add",
             {
@@ -100,6 +129,9 @@ class EverosClient:
 
     def flush(self, session_id: str, *, app_id: str = DEFAULT_APP, project_id: str = "default") -> dict[str, Any]:
         """强制提取会话缓冲（会话结束调用）。"""
+        session_id = require_id(session_id, "session_id")
+        app_id = require_id(app_id, "app_id")
+        project_id = require_id(project_id, "project_id")
         return self._post(
             "/api/v2/memory/flush",
             {"session_id": session_id, "app_id": app_id, "project_id": project_id},
@@ -135,6 +167,9 @@ class EverosClient:
         """
         if method == "auto":
             method = "hybrid" if self._embedding_available() else "keyword"
+        user_id = require_id(user_id, "user_id")
+        app_id = require_id(app_id, "app_id")
+        project_id = require_id(project_id, "project_id")
         body: dict[str, Any] = {
             "user_id": user_id,
             "app_id": app_id,
@@ -162,6 +197,9 @@ class EverosClient:
         filters: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """分页列出某类记忆（episode/profile/agent_case/agent_skill），默认时间倒序。"""
+        user_id = require_id(user_id, "user_id")
+        app_id = require_id(app_id, "app_id")
+        project_id = require_id(project_id, "project_id")
         body: dict[str, Any] = {
             "user_id": user_id,
             "app_id": app_id,

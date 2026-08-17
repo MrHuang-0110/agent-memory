@@ -11,6 +11,13 @@ const REPO_ROOT = path.join(__dirname, '..', '..');
 const BASE_URL = process.env.MEMORYHUB_BASE_URL || 'http://127.0.0.1:8000';
 const PYTHON = process.env.MEMORYHUB_PYTHON || 'python';
 
+// apiPath 白名单：仅允许本机记忆服务的 /api/v2 业务端点（M4：防 SSRF 逃逸）
+function assertSafeApiPath(p) {
+  if (typeof p !== 'string' || !/^\/api\/v2\/[a-zA-Z0-9_/-]+$/.test(p) || p.includes('@') || p.includes('//')) {
+    throw new Error(`非法 apiPath: ${p}`);
+  }
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280,
@@ -27,6 +34,7 @@ function createWindow() {
 
 // ---------- EverOS API 代理（渲染进程无 CORS 限制地访问 127.0.0.1:8000）----------
 ipcMain.handle('api:post', async (_e, apiPath, body) => {
+  assertSafeApiPath(apiPath);
   const resp = await fetch(`${BASE_URL}${apiPath}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -36,6 +44,7 @@ ipcMain.handle('api:post', async (_e, apiPath, body) => {
 });
 
 ipcMain.handle('api:get', async (_e, apiPath) => {
+  assertSafeApiPath(apiPath);
   const resp = await fetch(`${BASE_URL}${apiPath}`);
   return { status: resp.status, body: await resp.json() };
 });
@@ -61,15 +70,20 @@ ipcMain.handle('graph:load', (_e, opts = {}) => {
   });
 });
 
-// ---------- LLM 配置（spawn configure_llm.py）----------
+// ---------- LLM 配置（spawn configure_llm.py；key 经 stdin 传递，不落命令行）----------
 ipcMain.handle('config:apply', (_e, opts = {}) => {
   return new Promise((resolve, reject) => {
     const script = path.join(REPO_ROOT, 'scripts', 'configure_llm.py');
     const args = [script, '--provider', opts.provider || 'custom', '--yes'];
-    if (opts.apiKey) args.push('--api-key', String(opts.apiKey));
+    if (opts.apiKey) args.push('--api-key-stdin');  // key 走 stdin
     if (opts.model) args.push('--model', String(opts.model));
     if (opts.baseUrl) args.push('--base-url', String(opts.baseUrl));
-    execFile(PYTHON, args, { cwd: REPO_ROOT, timeout: 60000, windowsHide: true }, (err, stdout, stderr) => {
+    execFile(PYTHON, args, {
+      cwd: REPO_ROOT,
+      timeout: 60000,
+      windowsHide: true,
+      input: opts.apiKey ? String(opts.apiKey) : undefined,
+    }, (err, stdout, stderr) => {
       if (err) return reject(new Error(stderr || err.message));
       resolve(String(stdout || '').trim());
     });

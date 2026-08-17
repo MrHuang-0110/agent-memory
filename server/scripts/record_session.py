@@ -24,20 +24,20 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from memoryhub.everos_client import EverosClient, now_ms  # noqa: E402
+from memoryhub.everos_client import EverosClient, clean_id, now_ms  # noqa: E402
 
 
 def default_user() -> str:
-    """git config user.name → %USERNAME% → 'default'"""
+    """git config user.name → %USERNAME% → 'default'（清洗为合法 id）"""
     try:
         name = subprocess.run(
             ["git", "config", "user.name"], capture_output=True, text=True, timeout=5
         ).stdout.strip()
         if name:
-            return name
+            return clean_id(name, "default")
     except Exception:
         pass
-    return os.environ.get("USERNAME") or os.environ.get("USER") or "default"
+    return clean_id(os.environ.get("USERNAME") or os.environ.get("USER") or "", "default")
 
 
 def default_project() -> str:

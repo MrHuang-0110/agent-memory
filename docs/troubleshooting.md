@@ -84,3 +84,6 @@ curl http://127.0.0.1:8000/health   # {"status":"ok",...}
 
 记忆真相源是 Markdown（`~/.everos/<app>/<project>/...`），索引（SQLite/
 LanceDB）可重建。备份 = 复制 `~/.everos`；或直接对 Markdown 做 git 版本化。
+**注意**：`~/.everos/everos.toml` 含明文 API Key —— 若把记忆目录纳入
+git，请先删除 `everos.toml` 中的 `api_key`（或改用 `EVEROS_LLM__API_KEY`
+环境变量注入），避免密钥进入版本历史。

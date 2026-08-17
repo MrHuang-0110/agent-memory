@@ -110,12 +110,14 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--provider", required=True, choices=sorted(PRESETS), help="LLM 服务商预设")
     ap.add_argument("--api-key", default="", help="LLM API Key（ollama 可省略）")
+    ap.add_argument("--api-key-stdin", action="store_true",
+                    help="从 stdin 读取 API Key（避免命令行明文，供 Electron 等调用）")
     ap.add_argument("--model", default=None, help="自定义 LLM 模型名")
     ap.add_argument("--base-url", default=None, help="自定义 LLM 端点")
     ap.add_argument("--embedding-model", default=None, help="自定义 embedding 模型名")
     ap.add_argument("--embedding-url", default=None, help="自定义 embedding 端点")
     ap.add_argument("--reasonix-key-env", default="TOKEN_RHYTHM_API_KEY",
-                    help="reasonix 预设：从 %APPDATA%\\Reasonix\\.env 读取的 key 变量名（默认 TOKEN_RHYTHM_API_KEY）")
+                    help="reasonix 预设：从 Reasonix 全局 .env（AppData\\Roaming\\Reasonix\\.env）读取的 key 变量名（默认 TOKEN_RHYTHM_API_KEY）")
     ap.add_argument("--memory-root", default=None, help="记忆根目录（默认 ~/.everos）")
     ap.add_argument("--yes", action="store_true", help="非交互直接覆盖")
     args = ap.parse_args()
@@ -127,6 +129,8 @@ def main() -> int:
 
     preset = PRESETS[args.provider]
     key = args.api_key or preset.get("api_key", "")
+    if args.api_key_stdin:
+        key = sys.stdin.read().strip()  # 密钥经 stdin 传递，不落命令行
     if args.provider == "reasonix":
         key = read_env_key(reasonix_env_path(), args.reasonix_key_env)
 
@@ -196,9 +200,14 @@ def main() -> int:
 
     # 写回
     if not key and args.provider != "ollama":
-        ap.error(f"{args.provider} 需要 --api-key")
+        ap.error(f"{args.provider} 需要 --api-key（或 --api-key-stdin）")
     with cfg_path.open("wb") as fh:
         tomli_w.dump(cfg, fh)
+    # 收紧配置文件权限（POSIX 0o600；Windows 下依赖用户目录 ACL）
+    try:
+        os.chmod(cfg_path, 0o600)
+    except OSError:
+        pass
     print(f"[ok] 已写入 {cfg_path}")
 
     # 安装推荐 OME 策略配置（开启每周自动整合 + 用户画像）
