@@ -1,0 +1,97 @@
+{
+  "nodes": [
+    {
+      "id": "ep:demo_user_ep_20260817_00000002",
+      "label": "MCP冒烟测试：自动写入测试记忆（2026-08-17）",
+      "type": "episode",
+      "size": 14
+    },
+    {
+      "id": "ep:demo_user_ep_20260817_00000001",
+      "label": "MemoryHub项目进展：fcntl Windows shim完成，计划开发M",
+      "type": "episode",
+      "size": 14
+    },
+    {
+      "id": "trait:技术驱动型开发者",
+      "label": "技术驱动型开发者",
+      "type": "trait",
+      "size": 10
+    },
+    {
+      "id": "trait:注重生态整合",
+      "label": "注重生态整合",
+      "type": "trait",
+      "size": 10
+    },
+    {
+      "id": "trait:生活与工作平衡",
+      "label": "生活与工作平衡",
+      "type": "trait",
+      "size": 10
+    },
+    {
+      "id": "trait:偏好高效工具链",
+      "label": "偏好高效工具链",
+      "type": "trait",
+      "size": 10
+    }
+  ],
+  "edges": [
+    {
+      "from": "ep:demo_user_ep_20260817_00000002",
+      "to": "trait:技术驱动型开发者",
+      "label": "特质",
+      "value": 1
+    },
+    {
+      "from": "ep:demo_user_ep_20260817_00000001",
+      "to": "trait:技术驱动型开发者",
+      "label": "特质",
+      "value": 1
+    },
+    {
+      "from": "ep:demo_user_ep_20260817_00000002",
+      "to": "trait:注重生态整合",
+      "label": "特质",
+      "value": 1
+    },
+    {
+      "from": "ep:demo_user_ep_20260817_00000001",
+      "to": "trait:注重生态整合",
+      "label": "特质",
+      "value": 1
+    },
+    {
+      "from": "ep:demo_user_ep_20260817_00000002",
+      "to": "trait:生活与工作平衡",
+      "label": "特质",
+      "value": 1
+    },
+    {
+      "from": "ep:demo_user_ep_20260817_00000001",
+      "to": "trait:生活与工作平衡",
+      "label": "特质",
+      "value": 1
+    },
+    {
+      "from": "ep:demo_user_ep_20260817_00000002",
+      "to": "trait:偏好高效工具链",
+      "label": "特质",
+      "value": 1
+    },
+    {
+      "from": "ep:demo_user_ep_20260817_00000001",
+      "to": "trait:偏好高效工具链",
+      "label": "特质",
+      "value": 1
+    }
+  ],
+  "meta": {
+    "user_id": "demo_user",
+    "app_id": "memoryhub",
+    "project_id": "memoryhub-test",
+    "episode_count": 2,
+    "profile_count": 1
+  }
+}
