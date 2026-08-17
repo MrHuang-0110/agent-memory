@@ -70,8 +70,35 @@ PRESETS: dict[str, dict[str, str]] = {
         "embed_base_url": "http://localhost:11434/v1",
         "api_key": "ollama",  # Ollama 忽略 key
     },
+    # 借用本机 Reasonix 的 OpenAI 兼容 provider（token-rhythm / DeepSeek）。
+    # key 从 %APPDATA%\\Reasonix\\.env 读取（--reasonix-key-env 指定变量名），
+    # 不配置 embedding/rerank（DeepSeek 系无 embedding），检索为 keyword。
+    "reasonix": {
+        "llm_model": "deepseek-v4-flash",
+        "llm_base_url": "https://tokenrhythm.studio/v1",
+    },
     "custom": {},
 }
+
+
+def reasonix_env_path() -> pathlib.Path:
+    """Reasonix 全局 .env 路径（%APPDATA%\\Reasonix\\.env）。"""
+    appdata = os.environ.get("APPDATA") or str(pathlib.Path.home() / "AppData" / "Roaming")
+    return pathlib.Path(appdata) / "Reasonix" / ".env"
+
+
+def read_env_key(path: pathlib.Path, name: str) -> str:
+    """从 .env 文件读取 <name>=<value>（容忍引号包裹）。"""
+    if not path.exists():
+        sys.exit(f"未找到 {path}（无法借用 Reasonix provider 的 key）")
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        if k.strip() == name:
+            return v.strip().strip('"').strip("'")
+    sys.exit(f"{path} 中未找到 {name}")
 
 
 def load_toml(path: pathlib.Path) -> dict[str, Any]:
@@ -87,6 +114,8 @@ def main() -> int:
     ap.add_argument("--base-url", default=None, help="自定义 LLM 端点")
     ap.add_argument("--embedding-model", default=None, help="自定义 embedding 模型名")
     ap.add_argument("--embedding-url", default=None, help="自定义 embedding 端点")
+    ap.add_argument("--reasonix-key-env", default="TOKEN_RHYTHM_API_KEY",
+                    help="reasonix 预设：从 %APPDATA%\\Reasonix\\.env 读取的 key 变量名（默认 TOKEN_RHYTHM_API_KEY）")
     ap.add_argument("--memory-root", default=None, help="记忆根目录（默认 ~/.everos）")
     ap.add_argument("--yes", action="store_true", help="非交互直接覆盖")
     args = ap.parse_args()
@@ -98,6 +127,8 @@ def main() -> int:
 
     preset = PRESETS[args.provider]
     key = args.api_key or preset.get("api_key", "")
+    if args.provider == "reasonix":
+        key = read_env_key(reasonix_env_path(), args.reasonix_key_env)
 
     # 读取现有配置并更新
     cfg = load_toml(cfg_path)
