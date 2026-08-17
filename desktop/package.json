@@ -1,0 +1,50 @@
+{
+  "name": "memoryhub-desktop",
+  "productName": "MemoryHub",
+  "version": "0.1.0",
+  "description": "MemoryHub — 专属记忆数据库桌面端（记忆浏览 / 神经网络图谱 / LLM 配置）",
+  "main": "electron/main.js",
+  "author": "MemoryHub Dev",
+  "license": "Apache-2.0",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win",
+    "dist:dir": "electron-builder --win --dir"
+  },
+  "dependencies": {
+    "vis-network": "^9.1.9"
+  },
+  "devDependencies": {
+    "electron": "^31.7.7",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.memoryhub.desktop",
+    "productName": "MemoryHub",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**",
+      "ui/**",
+      "node_modules/vis-network/**",
+      "../server/memoryhub/**",
+      "../server/scripts/**",
+      "../scripts/configure_llm.py",
+      "../docs/**"
+    ],
+    "extraResources": [
+      { "from": "../server", "to": "server", "filter": ["**/*"] },
+      { "from": "../scripts", "to": "scripts", "filter": ["**/*"] }
+    ],
+    "win": {
+      "target": "nsis",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "MemoryHub"
+    }
+  }
+}

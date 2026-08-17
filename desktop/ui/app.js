@@ -1,0 +1,192 @@
+/* MemoryHub 桌面端 — 渲染逻辑（记忆 / 图谱 / 配置） */
+'use strict';
+
+const api = window.memoryhub;
+
+// ---------- 通用 ----------
+function $(id) { return document.getElementById(id); }
+
+const TYPE_COLOR = { episode: '#58a6ff', topic: '#3fb950', trait: '#bc8cff', default: '#8b949e' };
+
+async function checkStatus() {
+  const el = $('service-status');
+  try {
+    const r = await api.apiGet('/health');
+    const h = r.body;
+    if (h.status === 'ok') {
+      const caps = Object.entries(h.capabilities || {})
+        .filter(([, v]) => v).map(([k]) => k).join(', ');
+      el.textContent = `● 服务运行中（${caps}）`;
+      el.className = 'status ok';
+    } else {
+      el.textContent = '● 服务异常';
+      el.className = 'status err';
+    }
+  } catch (e) {
+    el.textContent = '● 服务未启动';
+    el.className = 'status err';
+  }
+}
+
+// ---------- Tab 切换 ----------
+document.querySelectorAll('.tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
+    btn.classList.add('active');
+    $('tab-' + btn.dataset.tab).classList.add('active');
+    if (btn.dataset.tab === 'graph') loadGraph();
+    if (btn.dataset.tab === 'memory') loadMemories();
+  });
+});
+
+// ---------- 记忆页 ----------
+async function loadMemories() {
+  const user = $('mem-user').value.trim();
+  const project = $('mem-project').value.trim() || 'default';
+  const list = $('memory-list');
+  list.innerHTML = '<div class="card">加载中…</div>';
+  try {
+    const body = {
+      user_id: user || undefined,
+      app_id: 'memoryhub',
+      project_id: project,
+      memory_type: 'episode',
+      page_size: 30,
+      sort_order: 'desc',
+    };
+    const r = await api.apiPost('/api/v2/memory/get', body);
+    const eps = (r.body.data && r.body.data.episodes) || [];
+    if (!eps.length) { list.innerHTML = '<div class="card">该项目暂无记忆。写入对话后自动整理生成。</div>'; return; }
+    list.innerHTML = '';
+    for (const ep of eps) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `
+        <div class="head">
+          <span class="title">${esc(ep.subject || '会话')}</span>
+          <span class="time">${esc((ep.timestamp || '').slice(0, 10))}</span>
+        </div>
+        <div class="body">${esc(ep.summary || ep.episode || '')}</div>
+        <div class="facts">${(ep.atomic_facts || []).map((f) => `<span class="fact-tag">${esc(f.content || '')}</span>`).join('')}</div>`;
+      list.appendChild(card);
+    }
+  } catch (e) {
+    list.innerHTML = `<div class="card">加载失败：${esc(String(e))}</div>`;
+  }
+}
+
+async function searchMemories() {
+  const user = $('mem-user').value.trim();
+  const project = $('mem-project').value.trim() || 'default';
+  const query = $('mem-query').value.trim();
+  if (!query) return loadMemories();
+  const list = $('memory-list');
+  list.innerHTML = '<div class="card">搜索中…</div>';
+  try {
+    const r = await api.apiPost('/api/v2/memory/search', {
+      user_id: user || undefined,
+      app_id: 'memoryhub',
+      project_id: project,
+      query,
+      method: 'auto',
+      top_k: 10,
+      include_profile: true,
+    });
+    const eps = (r.body.data && r.body.data.episodes) || [];
+    if (!eps.length) { list.innerHTML = '<div class="card">没有匹配的记忆。</div>'; return; }
+    list.innerHTML = '';
+    for (const ep of eps) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `
+        <div class="head"><span class="title">${esc(ep.subject || '会话')}</span>
+        <span class="time">score ${(ep.score ?? 0).toFixed(2)}</span></div>
+        <div class="body">${esc(ep.summary || ep.episode || '')}</div>`;
+      list.appendChild(card);
+    }
+  } catch (e) {
+    list.innerHTML = `<div class="card">搜索失败：${esc(String(e))}</div>`;
+  }
+}
+
+// ---------- 图谱页 ----------
+let network = null;
+async function loadGraph() {
+  const user = $('graph-user').value.trim();
+  const project = $('graph-project').value.trim() || 'default';
+  try {
+    const graph = await api.loadGraph({ user: user || undefined, project });
+    const nodes = new vis.DataSet((graph.nodes || []).map((n) => ({
+      id: n.id,
+      label: n.label,
+      size: n.size || 8,
+      color: { background: TYPE_COLOR[n.type] || TYPE_COLOR.default, border: '#ffffff55' },
+      borderWidth: 1,
+      font: { color: '#e6edf3', size: 13 },
+      title: `${n.type}: ${n.label}`,
+    })));
+    const edges = new vis.DataSet((graph.edges || []).map((e, i) => ({
+      id: i,
+      from: e.from,
+      to: e.to,
+      label: e.label || '',
+      color: { color: '#3d444d', highlight: '#58a6ff' },
+      font: { size: 10, color: '#8b949e' },
+      value: e.value || 1,
+    })));
+    const container = $('graph-canvas');
+    network = new vis.Network(container, { nodes, edges }, {
+      physics: { enabled: true, stabilization: { iterations: 200 } },
+      layout: { improvedLayout: true },
+      interaction: { hover: true, tooltipDelay: 120 },
+    });
+  } catch (e) {
+    $('graph-canvas').innerHTML = `<div style="padding:20px;color:#f85149">图谱加载失败：${esc(String(e))}<br/>请确认记忆服务已启动且项目有记忆。</div>`;
+  }
+}
+
+setInterval(() => {
+  if ($('graph-auto').checked && network) loadGraph();
+}, 30000);
+
+// ---------- 配置页 ----------
+$('btn-apply-config').addEventListener('click', async () => {
+  const provider = $('cfg-provider').value;
+  const key = $('cfg-key').value.trim();
+  const model = $('cfg-model').value.trim();
+  const baseUrl = $('cfg-base-url').value.trim();
+  if (provider !== 'ollama' && provider !== 'reasonix' && !key) {
+    $('cfg-result').textContent = '请填写 API Key（或选择 Ollama）。';
+    return;
+  }
+  $('cfg-result').textContent = '正在应用配置…';
+  try {
+    const out = await api.applyConfig({ provider, apiKey: key, model: model || undefined, baseUrl: baseUrl || undefined });
+    $('cfg-result').textContent = `✅ 配置已应用\n\n${out}`;
+    checkStatus();
+  } catch (e) {
+    $('cfg-result').textContent = `❌ 配置失败：${esc(String(e))}`;
+  }
+});
+
+$('btn-start-hint').addEventListener('click', () => {
+  $('cfg-result').textContent =
+    '启动记忆服务（任选其一）：\n' +
+    '  1) 项目根目录执行： scripts\\everos.bat server start\n' +
+    '  2) PowerShell：     $env:PYTHONPATH="<repo>\\server\\winshim"; everos server start\n' +
+    '\n服务地址： http://127.0.0.1:8000 （/health 检查状态）';
+});
+
+// ---------- 事件绑定 ----------
+$('btn-load-memories').addEventListener('click', loadMemories);
+$('btn-search').addEventListener('click', searchMemories);
+$('mem-query').addEventListener('keydown', (e) => { if (e.key === 'Enter') searchMemories(); });
+$('btn-refresh-graph').addEventListener('click', loadGraph);
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// 启动即检查服务状态
+checkStatus();

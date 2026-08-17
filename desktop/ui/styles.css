@@ -1,0 +1,54 @@
+/* MemoryHub 桌面端样式 — 暗色「神经网络」主题 */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0d1117; --panel: #161b22; --border: #30363d;
+  --fg: #e6edf3; --dim: #8b949e; --accent: #58a6ff;
+  --episode: #58a6ff; --topic: #3fb950; --trait: #bc8cff;
+}
+body { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--fg); height: 100vh; display: flex; flex-direction: column; }
+header { display: flex; align-items: center; gap: 24px; padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.brand { font-size: 18px; font-weight: 700; }
+.brand .sub { font-size: 12px; color: var(--dim); font-weight: 400; margin-left: 8px; }
+nav { display: flex; gap: 6px; flex: 1; }
+.tab { background: transparent; color: var(--dim); border: 1px solid transparent; padding: 6px 16px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+.tab:hover { color: var(--fg); }
+.tab.active { background: #1f2937; color: var(--accent); border-color: var(--accent); }
+.status { font-size: 12px; color: var(--dim); }
+.status.ok { color: #3fb950; }
+.status.err { color: #f85149; }
+
+main { flex: 1; display: flex; min-height: 0; }
+.panel { display: none; flex: 1; flex-direction: column; padding: 16px 20px; min-height: 0; }
+.panel.active { display: flex; }
+.toolbar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
+input, select, button { background: #0d1117; color: var(--fg); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; font-size: 13px; }
+input:focus, select:focus { outline: 1px solid var(--accent); }
+button { cursor: pointer; background: #21262d; }
+button:hover { background: #30363d; }
+.auto { font-size: 12px; color: var(--dim); display: flex; align-items: center; gap: 4px; }
+
+.list { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+.card .head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.card .title { font-weight: 600; font-size: 14px; color: var(--accent); }
+.card .time { font-size: 12px; color: var(--dim); white-space: nowrap; }
+.card .body { font-size: 13px; color: var(--fg); line-height: 1.6; }
+.card .facts { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+.fact-tag { font-size: 12px; background: #1c2333; color: var(--topic); border: 1px solid #2ea04366; border-radius: 10px; padding: 2px 8px; }
+
+#graph-canvas { flex: 1; border: 1px solid var(--border); border-radius: 8px; background: radial-gradient(circle at 50% 40%, #10161f, #0a0e14); min-height: 300px; }
+#graph-legend { margin-top: 8px; display: flex; gap: 16px; font-size: 12px; color: var(--dim); }
+.lg::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.lg.episode::before { background: var(--episode); }
+.lg.topic::before { background: var(--topic); }
+.lg.trait::before { background: var(--trait); }
+
+.config-box { max-width: 640px; margin: 0 auto; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 24px; }
+.config-box h2 { font-size: 18px; margin-bottom: 8px; }
+.config-box h3 { font-size: 15px; margin: 20px 0 6px; }
+.hint { font-size: 13px; color: var(--dim); margin-bottom: 16px; line-height: 1.6; }
+.hint code { background: #21262d; padding: 1px 6px; border-radius: 4px; font-size: 12px; }
+.row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.row label { width: 120px; font-size: 13px; color: var(--dim); }
+.row input, .row select { flex: 1; }
+.result { margin-top: 14px; background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 10px; font-size: 12px; color: var(--topic); white-space: pre-wrap; max-height: 200px; overflow: auto; }

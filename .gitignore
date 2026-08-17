@@ -40,3 +40,6 @@ memory-data/
 # ===== 系统 =====
 Thumbs.db
 .DS_Store
+# 桌面打包产物
+desktop/release/
+desktop/node_modules/
