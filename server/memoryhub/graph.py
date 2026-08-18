@@ -112,7 +112,7 @@ def build_graph(
     # 1) 最近会话 + 原子事实
     try:
         r = client.get(user_id, "episode", app_id=app_id, project_id=project_id,
-                       page_size=recent_n, sort_order="desc")
+                       page_size=min(recent_n, 100), sort_order="desc")
         episodes = r.get("episodes", [])
     except Exception:
         episodes = []

@@ -188,7 +188,7 @@ ipcMain.handle('graph:load', (_e, opts = {}) => {
   return new Promise((resolve, reject) => {
     const tmp = path.join(os.tmpdir(), `memoryhub-graph-${Date.now()}.json`);
     const graphPy = path.join(REPO_ROOT, 'server', 'memoryhub', 'graph.py');
-    const args = [graphPy, '--out', tmp];
+    const args = [graphPy, '--out', tmp, '--recent-n', '200'];
     if (opts.user) args.push('--user', String(opts.user));
     if (opts.project) args.push('--project', String(opts.project));
     execFile(PYTHON, args, { cwd: REPO_ROOT, timeout: 90000, windowsHide: true }, (err, _stdout, stderr) => {
