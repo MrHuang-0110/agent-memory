@@ -120,6 +120,8 @@ def main() -> int:
                     help="reasonix 预设：从 Reasonix 全局 .env（AppData\\Roaming\\Reasonix\\.env）读取的 key 变量名（默认 TOKEN_RHYTHM_API_KEY）")
     ap.add_argument("--memory-root", default=None, help="记忆根目录（默认 ~/.everos）")
     ap.add_argument("--yes", action="store_true", help="非交互直接覆盖")
+    ap.add_argument("--only-embedding", action="store_true",
+                    help="仅配置 [embedding]（如 Ollama bge-m3），不动 LLM/rerank/multimodal")
     args = ap.parse_args()
 
     root = pathlib.Path(args.memory_root) if args.memory_root else DEFAULT_ROOT
@@ -140,14 +142,15 @@ def main() -> int:
     def sec(name: str) -> dict[str, Any]:
         return cfg.setdefault(name, {})
 
-    # —— LLM ——
-    sec("llm").update(
-        {
-            "model": args.model or preset.get("llm_model", "qwen-plus"),
-            "api_key": key,
-            "base_url": args.base_url or preset.get("llm_base_url", "https://openrouter.ai/api/v1"),
-        }
-    )
+    # —— LLM（仅-embedding 模式跳过）——
+    if not args.only_embedding:
+        sec("llm").update(
+            {
+                "model": args.model or preset.get("llm_model", "qwen-plus"),
+                "api_key": key,
+                "base_url": args.base_url or preset.get("llm_base_url", "https://openrouter.ai/api/v1"),
+            }
+        )
 
     # —— Embedding（可选）——
     embed_model = args.embedding_model or preset.get("embed_model")
@@ -163,11 +166,11 @@ def main() -> int:
                 "max_concurrent": 5,
             }
         )
-    elif args.provider in ("custom", "openrouter"):
+    elif args.provider in ("custom", "openrouter") and not args.only_embedding:
         cfg.pop("embedding", None)  # 未提供向量端点时移除，退回 keyword 检索
 
-    # —— Rerank（可选）——
-    if preset.get("rerank_provider"):
+    # —— Rerank（仅-embedding 模式跳过）——
+    if not args.only_embedding and preset.get("rerank_provider"):
         sec("rerank").update(
             {
                 "provider": preset["rerank_provider"],
@@ -180,11 +183,11 @@ def main() -> int:
                 "max_concurrent": 5,
             }
         )
-    else:
+    elif not args.only_embedding:
         cfg.pop("rerank", None)
 
-    # —— Multimodal（可选）——
-    if preset.get("mm_model"):
+    # —— Multimodal（仅-embedding 模式跳过）——
+    if not args.only_embedding and preset.get("mm_model"):
         sec("multimodal").update(
             {
                 "model": preset["mm_model"],
@@ -199,7 +202,7 @@ def main() -> int:
     sec("memorize").update({"mode": "agent"})
 
     # 写回
-    if not key and args.provider != "ollama":
+    if not key and args.provider not in ("ollama",) and not args.only_embedding:
         ap.error(f"{args.provider} 需要 --api-key（或 --api-key-stdin）")
     with cfg_path.open("wb") as fh:
         tomli_w.dump(cfg, fh)
