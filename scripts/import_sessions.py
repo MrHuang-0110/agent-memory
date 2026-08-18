@@ -194,6 +194,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="导入历史会话到记忆库")
     ap.add_argument("--source", choices=sorted(SOURCES), default=None, help="数据源（缺省全部）")
     ap.add_argument("--dry-run", action="store_true", help="只预览不写入")
+    ap.add_argument("--yes", action="store_true",
+                    help="确认导入（内容将经 LLM 提取并长期留存，默认仅 dry-run 预览）")
     ap.add_argument("--user", default=None, help="user_id（默认取 git user.name）")
     ap.add_argument("--limit", type=int, default=0, help="最多导入的会话数（0=不限）")
     ap.add_argument("--base-url", default=None)
@@ -207,6 +209,11 @@ def main() -> int:
     sources = [args.source] if args.source else list(SOURCES)
     total_found = total_new = total_imported = total_skipped = 0
     imported = []
+
+    # 安全默认：不加 --yes 时仅预览，防止历史会话（可能含密钥）未经确认直接入库（M4）
+    if not args.dry_run and not args.yes:
+        print("[i] 未指定 --yes，进入 dry-run 预览（确认导入请加 --yes）")
+        args.dry_run = True
 
     for src in sources:
         discover, parse = SOURCES[src]
@@ -234,7 +241,7 @@ def main() -> int:
             try:
                 ts = now_ms()
                 items = [
-                    {"sender_id": user, "sender_name": user, "role": m["role"], "timestamp": ts + i, "content": m["content"]}
+                    {"sender_id": user, "sender_name": user, "role": m["role"], "timestamp": ts + i, "content": m["content"][:6000]}
                     for i, m in enumerate(messages[:200])
                 ]
                 client.add(session_id, items, app_id="memoryhub", project_id=clean_id(project, "default"))

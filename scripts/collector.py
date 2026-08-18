@@ -39,6 +39,9 @@ MEMORY_ROOT = Path(os.environ.get("EVEROS_ROOT") or Path.home() / ".everos")
 STATE_PATH = MEMORY_ROOT / "collector_state.json"
 
 TEXT_EXTS = {".md", ".txt", ".markdown", ".rst", ".log", ".json", ".yaml", ".yml", ".toml", ".ini"}
+SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".idea", ".vscode", "dist", "build"}
+SKIP_NAME_PATTERNS = ("secret", "credential", "password", "api_key", "apikey", "token", ".pem", ".key", ".env")
+MAX_FILE_BYTES = 2 * 1024 * 1024  # 跳过超大文件（>2MB）
 
 
 def load_state() -> dict:
@@ -69,10 +72,16 @@ def collect_once(client: EverosClient, watch_dir: Path, project: str, user: str,
         print(f"[!] 目录不存在：{watch_dir}")
         return 0
     written = 0
-    key = f"{watch_dir}:{project}"
+    key = f"{watch_dir.resolve()}:{project}"
     prev = state.get(key, {})
     for path in sorted(watch_dir.rglob("*")):
         if not path.is_file() or path.suffix.lower() not in TEXT_EXTS:
+            continue
+        # 排除常见依赖/构建/密钥目录与敏感文件名（M1，子串匹配）
+        rel_parts = [str(p).lower() for p in path.relative_to(watch_dir).parts]
+        if any(p in SKIP_DIRS for p in rel_parts):
+            continue
+        if any(s in p for p in rel_parts for s in SKIP_NAME_PATTERNS):
             continue
         try:
             mtime = int(path.stat().st_mtime)
@@ -80,6 +89,8 @@ def collect_once(client: EverosClient, watch_dir: Path, project: str, user: str,
             rel = str(path.relative_to(watch_dir))
         except OSError:
             continue
+        if size > MAX_FILE_BYTES:
+            continue  # M2：跳过超大文件
         rec = prev.get(rel)
         if rec and rec.get("mtime") == mtime and rec.get("size") == size:
             continue  # 未变化
@@ -94,7 +105,9 @@ def collect_once(client: EverosClient, watch_dir: Path, project: str, user: str,
             continue
         if not content:
             continue
-        session_id = f"collect-{project}-{rel.replace(chr(92), '_').replace('/', '_')[:60]}"
+        # M3：session_id 消毒为合法字符（[a-zA-Z0-9_.-]），中文/空格转 _
+        session_id = f"collect-{project}-{rel.replace(chr(92), '_').replace('/', '_')[:40]}"
+        session_id = clean_id(session_id, f"collect-{project}-file")[:128]
         ts = now_ms()
         items = [{
             "sender_id": user, "sender_name": user, "role": "user",
@@ -135,6 +148,8 @@ def main() -> int:
         user = "default"
 
     client = EverosClient(base_url=args.base_url or os.environ.get("MEMORYHUB_BASE_URL", "http://127.0.0.1:8000"))
+    if len(args.watch_dir) != len(args.project):
+        sys.exit(f"--watch-dir（{len(args.watch_dir)}）与 --project（{len(args.project)}）数量不匹配")
     pairs = list(zip(args.watch_dir, args.project))
 
     state = load_state()
