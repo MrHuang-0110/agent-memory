@@ -33,6 +33,21 @@ function createWindow() {
     },
   });
   win.loadFile(path.join(__dirname, '..', 'ui', 'index.html'));
+  watchMemory(win);
+}
+
+// ---------- 记忆变化监听（数据驱动刷新：有数据进来即通知渲染进程） ----------
+let watchDebounce = null;
+function watchMemory(win) {
+  try {
+    const watcher = fs.watch(MEMORY_ROOT, { recursive: true }, () => {
+      if (watchDebounce) clearTimeout(watchDebounce);
+      watchDebounce = setTimeout(() => {
+        if (!win.isDestroyed()) win.webContents.send('memory-changed');
+      }, 500);
+    });
+    win.on('closed', () => { try { watcher.close(); } catch (_) { /* noop */ } });
+  } catch (_) { /* 递归 watch 不可用时静默（用户可手动刷新） */ }
 }
 
 // ---------- EverOS API 代理（渲染进程无 CORS 限制地访问 127.0.0.1:8000）----------

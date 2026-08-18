@@ -251,21 +251,22 @@ async function searchMemories() {
 }
 
 // ---------- 图谱页（sigma.js 神经元科技风） ----------
-let sigmaInstance = null;
-let graphData = null;
 let activeFilter = 'all';
+let activeProject = 'all';
 
 const TYPE_COLOR = { episode: '#58a6ff', topic: '#3fb950', trait: '#bc8cff', fact: '#e3b341', default: '#8b949e' };
 const TYPE_LABEL = { episode: '会话', topic: '主题', trait: '画像', fact: '事实' };
+const EDGE_COLOR = '#4a5a75';
 
 async function loadGraph() {
   const user = $('graph-user').value.trim() || ctx.user;
-  const project = $('graph-project').value.trim() || ctx.project || 'default';
+  const project = $('graph-project').value.trim() || 'all';  // 默认展示所有项目
   try {
     const g = await api.loadGraph({ user: user || undefined, project });
     graphData = g;
     renderStats(g);
     renderFilters(g);
+    renderProjects(g);
     drawGraph(g);
   } catch (e) {
     $('graph-canvas').innerHTML = `<div style="padding:20px;color:#f85149">图谱加载失败：${esc(String(e))}<br/>请确认记忆服务已启动且项目有记忆。</div>`;
@@ -282,13 +283,26 @@ function renderStats(g) {
     `<div class="stat"><span class="num" style="color:#bc8cff">${counts.trait}</span>画像特质</div>`,
     `<div class="stat"><span class="num" style="color:#3fb950">${counts.topic}</span>主题</div>`,
     `<div class="stat"><span class="num" style="color:#8b949e">${(g.edges || []).length}</span>连接</div>`,
+    `<div class="stat"><span class="num" style="color:#d29922">${(g.meta && g.meta.project_count) || 0}</span>项目</div>`,
   ].join('');
+}
+
+function renderProjects(g) {
+  const el = $('graph-projects');
+  const projects = [...new Set((g.nodes || []).map((n) => n.project).filter(Boolean))];
+  const btns = [{ t: 'all', label: '🌐 全部项目' }, ...projects.map((p) => ({ t: p, label: `📁 ${p}` }))];
+  el.innerHTML = btns.map((b) => `<button class="pbtn ${b.t === activeProject ? 'active' : ''}" data-project="${esc(b.t)}">${b.label}</button>`).join('');
+  el.querySelectorAll('.pbtn').forEach((b) => b.addEventListener('click', () => {
+    activeProject = b.dataset.project;
+    el.querySelectorAll('.pbtn').forEach((x) => x.classList.toggle('active', x === b));
+    drawGraph(graphData);
+  }));
 }
 
 function renderFilters(g) {
   const el = $('graph-filters');
   const types = [...new Set((g.nodes || []).map((n) => n.type))].filter((t) => TYPE_LABEL[t]);
-  const btns = [{ t: 'all', label: '全部' }, ...types.map((t) => ({ t, label: TYPE_LABEL[t] }))];
+  const btns = [{ t: 'all', label: '全部类型' }, ...types.map((t) => ({ t, label: TYPE_LABEL[t] }))];
   el.innerHTML = btns.map((b) => `<button class="fbtn ${b.t === activeFilter ? 'active' : ''}" data-type="${b.t}">${b.label}</button>`).join('');
   el.querySelectorAll('.fbtn').forEach((b) => b.addEventListener('click', () => {
     activeFilter = b.dataset.type;
@@ -297,12 +311,16 @@ function renderFilters(g) {
   }));
 }
 
+let sigmaInstance = null;
+let graphData = null;
+
 function drawGraph(g) {
   const container = $('graph-canvas');
   container.innerHTML = '';
   const graph = new Graph();
   for (const n of g.nodes || []) {
     if (activeFilter !== 'all' && n.type !== activeFilter) continue;
+    if (activeProject !== 'all' && n.project !== activeProject) continue;
     graph.addNode(n.id, {
       label: n.label,
       size: Math.max((n.size || 6) * 2.2, 8),
@@ -312,6 +330,7 @@ function drawGraph(g) {
       // 注意：sigma 的 `type` 属性是渲染程序选择器，不能放自定义类型；
       // 用 `kind` 保留节点类型（episode/fact/trait/topic）供扩展使用
       kind: n.type,
+      project: n.project,
       // sigma 要求节点有数值 x/y：先给随机初值，再用力导向布局计算
       x: Math.random() * 200 - 100,
       y: Math.random() * 200 - 100,
@@ -319,7 +338,7 @@ function drawGraph(g) {
   }
   for (const e of g.edges || []) {
     if (!graph.hasNode(e.from) || !graph.hasNode(e.to)) continue;
-    graph.addEdge(e.from, e.to, { size: Math.min((e.value || 1) * 1.2, 5), color: '#58a6ff40' });
+    graph.addEdge(e.from, e.to, { size: Math.min((e.value || 1) * 1.5, 6), color: EDGE_COLOR });
   }
   // 力导向布局（graphology-layout-forceatlas2）：计算节点坐标形成"神经网"簇
   try {
@@ -332,27 +351,49 @@ function drawGraph(g) {
   }
   sigmaInstance = new Sigma(graph, container, {
     renderer: 'canvas',
-    labelRenderedSizeThreshold: 6,
+    labelRenderedSizeThreshold: 5,
     labelSize: 'proportional',
     defaultNodeColor: '#8b949e',
-    defaultEdgeColor: '#58a6ff40',
+    defaultEdgeColor: EDGE_COLOR,
     enableEdgeRendering: true,
-    hideEdgesOnMove: true,
-    // 平滑拖动（惯性）与缩放
-    inertiaDuration: 300,
+    hideEdgesOnMove: false,
+    inertiaDuration: 250,
     minCameraRatio: 0.1,
     maxCameraRatio: 4,
   });
-  // hover：节点高亮放大（神经脉冲感）
+  const sg = sigmaInstance.getGraph();
+  // 记录基础尺寸供 hover 还原
+  sg.forEachNode((id, attrs) => { attrs._baseSize = attrs.size; attrs._baseColor = attrs.color; });
+  const edgeSet = new Set();
+  sg.forEachEdge((id, attrs, src, dst) => { edgeSet.add(`${src}||${dst}`); edgeSet.add(`${dst}||${src}`); attrs._baseColor = attrs.color; });
+
+  // hover：节点放大 + 邻接关系网高亮（邻居亮、其余变暗）
   sigmaInstance.on('enterNode', ({ node }) => {
-    sigmaInstance.getGraph().mergeNodeAttributes(node, { size: 26, borderSize: 3 });
+    const g2 = sigmaInstance.getGraph();
+    g2.forEachNode((id, attrs) => {
+      const neighbor = id === node || edgeSet.has(`${node}||${id}`);
+      if (neighbor) {
+        g2.mergeNodeAttributes(id, { size: attrs._baseSize * (id === node ? 1.8 : 1.25), borderSize: id === node ? 3 : 2 });
+      } else {
+        g2.mergeNodeAttributes(id, { color: '#2a3140', labelColor: '#5a6d80' });
+      }
+    });
+    g2.forEachEdge((id, attrs, s, d) => {
+      const touched = s === node || d === node;
+      g2.mergeEdgeAttributes(id, { color: touched ? '#58a6ff' : '#2a3140', size: touched ? (attrs.size || 2) * 1.6 : attrs.size });
+    });
+    sigmaInstance.refresh();
   });
-  sigmaInstance.on('leaveNode', ({ node }) => {
-    const n = sigmaInstance.getGraph().getNodeAttributes(node);
-    sigmaInstance.getGraph().mergeNodeAttributes(node, { size: n._baseSize || 12, borderSize: 1.5 });
+  sigmaInstance.on('leaveNode', () => {
+    const g2 = sigmaInstance.getGraph();
+    g2.forEachNode((id, attrs) => {
+      g2.mergeNodeAttributes(id, { size: attrs._baseSize, color: attrs._baseColor, borderSize: 1.5 });
+      delete attrs.labelColor;
+    });
+    g2.forEachEdge((id, attrs) => { g2.mergeEdgeAttributes(id, { color: attrs._baseColor || EDGE_COLOR }); });
+    sigmaInstance.refresh();
   });
-  // 记录基础尺寸供 leaveNode 恢复
-  sigmaInstance.getGraph().forEachNode((id, attrs) => { attrs._baseSize = attrs.size; });
+  // 节点拖拽（sigma 内置 dragNodes 交互，默认启用）
 }
 
 // 星空粒子背景（动效顺滑）
@@ -393,9 +434,15 @@ function startParticles() {
   })();
 }
 
-setInterval(() => {
-  if ($('graph-auto').checked && sigmaInstance) loadGraph();
-}, 30000);
+// 数据驱动刷新：主进程监听记忆根目录变化 → 有数据进来即刷新图谱（替代 30s 轮询）
+if (api.onMemoryChanged) {
+  api.onMemoryChanged(() => {
+    const gtab = document.querySelector('.tab.active');
+    if (gtab && gtab.dataset.tab === 'graph' && sigmaInstance) {
+      loadGraph();
+    }
+  });
+}
 
 // ---------- 配置页 ----------
 $('btn-apply-config').addEventListener('click', async () => {

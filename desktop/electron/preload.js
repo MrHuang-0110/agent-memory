@@ -8,4 +8,5 @@ contextBridge.exposeInMainWorld('memoryhub', {
   applyConfig: (opts) => ipcRenderer.invoke('config:apply', opts),
   listMemoryTree: () => ipcRenderer.invoke('memory:list-tree'),
   readMemoryFile: (p) => ipcRenderer.invoke('memory:read-file', p),
+  onMemoryChanged: (cb) => ipcRenderer.on('memory-changed', () => cb()),
 });
