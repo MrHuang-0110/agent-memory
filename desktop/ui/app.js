@@ -309,7 +309,9 @@ function drawGraph(g) {
       color: TYPE_COLOR[n.type] || TYPE_COLOR.default,
       borderColor: '#ffffff88',
       borderSize: 1.5,
-      type: n.type,
+      // 注意：sigma 的 `type` 属性是渲染程序选择器，不能放自定义类型；
+      // 用 `kind` 保留节点类型（episode/fact/trait/topic）供扩展使用
+      kind: n.type,
       // sigma 要求节点有数值 x/y：先给随机初值，再用力导向布局计算
       x: Math.random() * 200 - 100,
       y: Math.random() * 200 - 100,
