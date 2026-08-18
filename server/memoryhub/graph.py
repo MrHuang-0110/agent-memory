@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -66,6 +67,26 @@ def _keywords(text: str, top_k: int = 4) -> list[str]:
         return []
 
 
+def _parse_atomic_facts(memory_root: str, app_id: str, project_id: str, user_id: str) -> list[tuple[str, str, str | None]]:
+    """从记忆根目录解析 .atomic_facts/*.md 条目：[(fact_id, 事实文本, parent_episode_id)]"""
+    facts: list[tuple[str, str, str | None]] = []
+    base = Path(memory_root) / app_id / project_id / "users" / user_id / ".atomic_facts"
+    if not base.exists():
+        return facts
+    for md in sorted(base.glob("*.md")):
+        try:
+            text = md.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for m in re.finditer(r"<!-- entry:(\S+) -->(.*?)<!-- /entry:\S+ -->", text, re.S):
+            fid, body = m.group(1), m.group(2)
+            pm = re.search(r"\*\*parent_id\*\*: (\S+)", body)
+            fm = re.search(r"### Fact\s*\n(.*)", body, re.S)
+            if fm:
+                facts.append((fid, fm.group(1).strip(), pm.group(1) if pm else None))
+    return facts
+
+
 def build_graph(
     client: EverosClient,
     user_id: str,
@@ -73,6 +94,7 @@ def build_graph(
     app_id: str = "memoryhub",
     project_id: str = "default",
     recent_n: int = 50,
+    memory_root: str | None = None,
 ) -> dict:
     """从 EverOS 拉取记忆并构建可视化图数据。"""
     nodes: list[dict] = []
@@ -124,9 +146,25 @@ def build_graph(
             for ep in episodes[:10]:
                 add_edge(f"ep:{ep.get('id')}", t_id, "特质", 1)
 
-    # 3) fact 节点：从每个 episode 的 summary 关键词扩展（原子事实由 /get 未内嵌，
-    #    用 episode 的 summary 关键词 + 会话标题构成信息面）
-    #    （atomic_facts 在 /search 响应内嵌；此处用 summary 关键词作为事实面）
+    # 3) 原子事实节点（解析记忆根目录 .atomic_facts/*.md，事实 → 关联所属会话）
+    root = memory_root or os.environ.get("EVEROS_ROOT") or str(Path.home() / ".everos")
+    ep_by_short = {}
+    for ep in episodes:
+        eid = str(ep.get("id") or "")
+        short = eid.split("_ep_")[-1] if "_ep_" in eid else eid
+        ep_by_short[short] = f"ep:{eid}"
+    try:
+        for fid, ftext, parent in _parse_atomic_facts(root, app_id, project_id, user_id):
+            if not ftext:
+                continue
+            f_id = f"fact:{fid}"
+            add_node(f_id, ftext[:42], "fact", 7)
+            if parent:
+                target = ep_by_short.get(parent) or ep_by_short.get(str(parent).replace("ep_", ""))
+                if target:
+                    add_edge(target, f_id, "事实", 1)
+    except Exception:
+        pass
 
     # 4) 关键词共现：同 episode 内的关键词互连（形成"神经网"簇）
     kw_to_eps: dict[str, list[str]] = {}
@@ -154,12 +192,14 @@ def main() -> int:
     ap.add_argument("--recent-n", type=int, default=50)
     ap.add_argument("--out", default=None, help="输出文件（缺省打印到 stdout）")
     ap.add_argument("--base-url", default=None)
+    ap.add_argument("--memory-root", default=None, help="记忆根目录（默认 ~/.everos 或 EVEROS_ROOT）")
     args = ap.parse_args()
 
     client = EverosClient(base_url=args.base_url or os.environ.get("MEMORYHUB_BASE_URL", "http://127.0.0.1:8000"))
     user = args.user or default_user()
     project = args.project or "default"
-    graph = build_graph(client, user, app_id=args.app or "memoryhub", project_id=project, recent_n=args.recent_n)
+    graph = build_graph(client, user, app_id=args.app or "memoryhub", project_id=project,
+                        recent_n=args.recent_n, memory_root=args.memory_root)
 
     text = json.dumps(graph, ensure_ascii=False, indent=2)
     if args.out:

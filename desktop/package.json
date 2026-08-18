@@ -7,16 +7,20 @@
   "author": "MemoryHub Dev",
   "license": "Apache-2.0",
   "scripts": {
-    "start": "electron .",
+    "start": "npm run build:ui && electron .",
+    "build:ui": "esbuild ui/app.js --bundle --format=iife --outfile=ui/app.bundle.js --minify",
     "dist": "electron-builder --win",
     "dist:dir": "electron-builder --win --dir"
   },
   "dependencies": {
+    "graphology": "^0.26.0",
+    "sigma": "^3.0.3",
     "vis-network": "^9.1.9"
   },
   "devDependencies": {
     "electron": "^31.7.7",
-    "electron-builder": "^24.13.3"
+    "electron-builder": "^24.13.3",
+    "esbuild": "^0.28.2"
   },
   "build": {
     "appId": "com.memoryhub.desktop",
@@ -34,8 +38,20 @@
       "../docs/**"
     ],
     "extraResources": [
-      { "from": "../server", "to": "server", "filter": ["**/*"] },
-      { "from": "../scripts", "to": "scripts", "filter": ["**/*"] }
+      {
+        "from": "../server",
+        "to": "server",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../scripts",
+        "to": "scripts",
+        "filter": [
+          "**/*"
+        ]
+      }
     ],
     "win": {
       "target": "nsis",

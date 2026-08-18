@@ -1,6 +1,9 @@
 /* MemoryHub 桌面端 — 渲染逻辑（记忆 / 图谱 / 配置） */
 'use strict';
 
+import { Sigma } from 'sigma';
+import Graph from 'graphology';
+
 const api = window.memoryhub;
 
 // 当前记忆上下文（由文件树点击绑定，输入框留空时使用）
@@ -144,8 +147,6 @@ function showFileContent(f, md) {
 // ---------- 通用 ----------
 function $(id) { return document.getElementById(id); }
 
-const TYPE_COLOR = { episode: '#58a6ff', topic: '#3fb950', trait: '#bc8cff', default: '#8b949e' };
-
 async function checkStatus() {
   const el = $('service-status');
   try {
@@ -248,44 +249,142 @@ async function searchMemories() {
   }
 }
 
-// ---------- 图谱页 ----------
-let network = null;
+// ---------- 图谱页（sigma.js 神经元科技风） ----------
+let sigmaInstance = null;
+let graphData = null;
+let activeFilter = 'all';
+
+const TYPE_COLOR = { episode: '#58a6ff', topic: '#3fb950', trait: '#bc8cff', fact: '#e3b341', default: '#8b949e' };
+const TYPE_LABEL = { episode: '会话', topic: '主题', trait: '画像', fact: '事实' };
+
 async function loadGraph() {
   const user = $('graph-user').value.trim() || ctx.user;
   const project = $('graph-project').value.trim() || ctx.project || 'default';
   try {
-    const graph = await api.loadGraph({ user: user || undefined, project });
-    const nodes = new vis.DataSet((graph.nodes || []).map((n) => ({
-      id: n.id,
-      label: n.label,
-      size: n.size || 8,
-      color: { background: TYPE_COLOR[n.type] || TYPE_COLOR.default, border: '#ffffff55' },
-      borderWidth: 1,
-      font: { color: '#e6edf3', size: 13 },
-      title: `${n.type}: ${n.label}`,
-    })));
-    const edges = new vis.DataSet((graph.edges || []).map((e, i) => ({
-      id: i,
-      from: e.from,
-      to: e.to,
-      label: e.label || '',
-      color: { color: '#3d444d', highlight: '#58a6ff' },
-      font: { size: 10, color: '#8b949e' },
-      value: e.value || 1,
-    })));
-    const container = $('graph-canvas');
-    network = new vis.Network(container, { nodes, edges }, {
-      physics: { enabled: true, stabilization: { iterations: 200 } },
-      layout: { improvedLayout: true },
-      interaction: { hover: true, tooltipDelay: 120 },
-    });
+    const g = await api.loadGraph({ user: user || undefined, project });
+    graphData = g;
+    renderStats(g);
+    renderFilters(g);
+    drawGraph(g);
   } catch (e) {
     $('graph-canvas').innerHTML = `<div style="padding:20px;color:#f85149">图谱加载失败：${esc(String(e))}<br/>请确认记忆服务已启动且项目有记忆。</div>`;
   }
 }
 
+function renderStats(g) {
+  const counts = { episode: 0, fact: 0, trait: 0, topic: 0 };
+  for (const n of g.nodes || []) { if (counts[n.type] !== undefined) counts[n.type]++; }
+  const el = $('graph-stats');
+  el.innerHTML = [
+    `<div class="stat"><span class="num" style="color:#58a6ff">${counts.episode}</span>会话</div>`,
+    `<div class="stat"><span class="num" style="color:#e3b341">${counts.fact}</span>事实</div>`,
+    `<div class="stat"><span class="num" style="color:#bc8cff">${counts.trait}</span>画像特质</div>`,
+    `<div class="stat"><span class="num" style="color:#3fb950">${counts.topic}</span>主题</div>`,
+    `<div class="stat"><span class="num" style="color:#8b949e">${(g.edges || []).length}</span>连接</div>`,
+  ].join('');
+}
+
+function renderFilters(g) {
+  const el = $('graph-filters');
+  const types = [...new Set((g.nodes || []).map((n) => n.type))].filter((t) => TYPE_LABEL[t]);
+  const btns = [{ t: 'all', label: '全部' }, ...types.map((t) => ({ t, label: TYPE_LABEL[t] }))];
+  el.innerHTML = btns.map((b) => `<button class="fbtn ${b.t === activeFilter ? 'active' : ''}" data-type="${b.t}">${b.label}</button>`).join('');
+  el.querySelectorAll('.fbtn').forEach((b) => b.addEventListener('click', () => {
+    activeFilter = b.dataset.type;
+    el.querySelectorAll('.fbtn').forEach((x) => x.classList.toggle('active', x === b));
+    drawGraph(graphData);
+  }));
+}
+
+function drawGraph(g) {
+  const container = $('graph-canvas');
+  container.innerHTML = '';
+  const graph = new Graph();
+  for (const n of g.nodes || []) {
+    if (activeFilter !== 'all' && n.type !== activeFilter) continue;
+    graph.addNode(n.id, {
+      label: n.label,
+      size: Math.max((n.size || 6) * 2.2, 8),
+      color: TYPE_COLOR[n.type] || TYPE_COLOR.default,
+      borderColor: '#ffffff88',
+      borderSize: 1.5,
+      type: n.type,
+    });
+  }
+  for (const e of g.edges || []) {
+    if (!graph.hasNode(e.from) || !graph.hasNode(e.to)) continue;
+    graph.addEdge(e.from, e.to, { size: Math.min((e.value || 1) * 1.2, 5), color: '#58a6ff40' });
+  }
+  if (sigmaInstance) { sigmaInstance.kill(); sigmaInstance = null; }
+  if (graph.order === 0) {
+    container.innerHTML = '<div style="padding:20px;color:var(--dim)">当前过滤无节点，试试「全部」。</div>';
+    return;
+  }
+  sigmaInstance = new Sigma(graph, container, {
+    renderer: 'canvas',
+    labelRenderedSizeThreshold: 6,
+    labelSize: 'proportional',
+    defaultNodeColor: '#8b949e',
+    defaultEdgeColor: '#58a6ff40',
+    enableEdgeRendering: true,
+    hideEdgesOnMove: true,
+    // 平滑拖动（惯性）与缩放
+    inertiaDuration: 300,
+    minCameraRatio: 0.1,
+    maxCameraRatio: 4,
+  });
+  // hover：节点高亮放大（神经脉冲感）
+  sigmaInstance.on('enterNode', ({ node }) => {
+    sigmaInstance.getGraph().mergeNodeAttributes(node, { size: 26, borderSize: 3 });
+  });
+  sigmaInstance.on('leaveNode', ({ node }) => {
+    const n = sigmaInstance.getGraph().getNodeAttributes(node);
+    sigmaInstance.getGraph().mergeNodeAttributes(node, { size: n._baseSize || 12, borderSize: 1.5 });
+  });
+  // 记录基础尺寸供 leaveNode 恢复
+  sigmaInstance.getGraph().forEachNode((id, attrs) => { attrs._baseSize = attrs.size; });
+}
+
+// 星空粒子背景（动效顺滑）
+let particleCtx = null;
+function startParticles() {
+  const canvas = document.createElement('canvas');
+  canvas.id = 'particles';
+  const wrap = $('graph-canvas');
+  if (!wrap) return;
+  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;';
+  wrap.style.position = 'relative';
+  wrap.appendChild(canvas);
+  const ctx = canvas.getContext('2d');
+  const resize = () => { canvas.width = wrap.clientWidth; canvas.height = wrap.clientHeight; };
+  resize();
+  window.addEventListener('resize', resize);
+  const N = 60;
+  const ps = Array.from({ length: N }, () => ({
+    x: Math.random(), y: Math.random(),
+    r: 0.5 + Math.random() * 1.8,
+    v: 0.0004 + Math.random() * 0.0012,
+    a: 0.12 + Math.random() * 0.3,
+  }));
+  (function tick() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (const p of ps) {
+      p.y -= p.v;
+      if (p.y < -0.02) { p.y = 1.02; p.x = Math.random(); }
+      ctx.beginPath();
+      ctx.arc(p.x * canvas.width, p.y * canvas.height, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(120,180,255,${p.a})`;
+      ctx.shadowColor = 'rgba(88,166,255,0.9)';
+      ctx.shadowBlur = 6;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+    requestAnimationFrame(tick);
+  })();
+}
+
 setInterval(() => {
-  if ($('graph-auto').checked && network) loadGraph();
+  if ($('graph-auto').checked && sigmaInstance) loadGraph();
 }, 30000);
 
 // ---------- 配置页 ----------

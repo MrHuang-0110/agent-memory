@@ -49,11 +49,14 @@
           <button id="btn-refresh-graph">刷新图谱</button>
           <label class="auto"><input type="checkbox" id="graph-auto" checked /> 自动刷新（30s）</label>
         </div>
+        <div id="graph-stats" class="stats"></div>
+        <div id="graph-filters" class="filters"></div>
         <div id="graph-canvas"></div>
         <div id="graph-legend">
           <span class="lg episode">会话记忆</span>
           <span class="lg topic">主题/关键词</span>
           <span class="lg trait">用户画像特质</span>
+          <span class="lg fact">原子事实</span>
         </div>
       </section>
 
@@ -94,7 +97,6 @@
     </div>
   </main>
 
-  <script src="../node_modules/vis-network/dist/vis-network.min.js"></script>
-  <script src="app.js"></script>
+  <script src="app.bundle.js"></script>
 </body>
 </html>
