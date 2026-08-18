@@ -63,8 +63,11 @@ def main() -> int:
     # 1. 健康
     try:
         h = client.health()
-        check("服务健康", h.get("status") == "ok" and h.get("capabilities", {}).get("llm"),
-              f"→ llm={h.get('capabilities', {}).get('llm')} embed={h.get('capabilities', {}).get('embed')}")
+        caps = h.get("capabilities", {})
+        check("服务健康", h.get("status") == "ok" and caps.get("llm"),
+              f"→ llm={caps.get('llm')} embed={caps.get('embed')}")
+        check("向量能力", bool(caps.get("embed")),
+              "→ 本地向量模型已就绪（hybrid 检索/reflection 解锁）")
     except Exception as e:
         check("服务健康", False, f"→ {e}")
         print("请先启动记忆服务：scripts\\everos.bat server start")

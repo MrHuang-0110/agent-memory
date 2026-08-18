@@ -96,3 +96,30 @@ mcp/server.py（7 工具）   server/scripts/inject_context.py（三合一注入
 2. 优先实现「桌面应用免输入」（`desktop/ui/app.js` 记忆页默认值 +
    记住最近项目）
 3. 再评估历史会话导入与后台采集器
+
+---
+
+# 2026-08-18 第二阶段：数据自动进来（已完成 ✅）
+
+| # | 里程碑 | 内容 | 状态 |
+|---|---|---|---|
+| M7 | 本地向量模型 | Ollama v0.32.13 + bge-m3（1.2GB）本地部署；`configure_llm.py` 新增 `--only-embedding`；服务 `embed=true`，**hybrid 语义检索 / reflection 每周整合 / 技能提取全部解锁**（disabled 7→3） | ✅ |
+| M8 | 记忆文件树 | 桌面应用左侧「记忆文件」面板：全局/项目树浏览（app→project→user→会话/画像/事实/技能），**点击即绑定 user/project 上下文，免输入**；点击文件渲染 Markdown | ✅ |
+| M9 | 图谱重构 | 渲染升级 **sigma.js**（荧光节点+白边发光+hover 脉冲+惯性拖动+星空粒子背景），统计卡片 + 类型过滤（照 EverOS demo 设计）；`graph.py` 加入**原子事实节点**（episode→fact 关联边） | ✅ |
+| M10 | 历史会话导入 | `scripts/import_sessions.py`：Reasonix（主，9 会话）+ Codex（3 会话）+ DSH（仅元数据）；借鉴 openmemory 的 ledger 幂等去重 + EverMem 过滤规则；**13 个历史会话导入 5 个项目**，e--memory-data 图谱 245 节点/260 边 | ✅ |
+| M11 | 后台采集器 | `scripts/collector.py`：目录监听（增量游标+digest 去重）→ 自动写入记忆库；`scripts/session_end_hook.py`：会话结束自动 flush 钩子（实测 defer→flush→extracted） | ✅ |
+
+## 第二阶段实测结果
+
+- 语义检索：查询「周末户外运动和咖啡」命中「喜欢爬山和手冲咖啡」的会话（bge-m3 向量）
+- 历史导入：用户画像从历史对话自动提取出「技术导向且注重细节」「耐心且追求持久化方案」等隐式特质；profile 聚类 cluster_count 增长至 9（embedding 解锁的深度整理）
+- 采集器：一轮写入 2 个笔记 → 记忆可查；二轮 0（幂等去重）
+- 端到端验收升级为 **7/7 通过**（新增向量能力断言）
+- 桌面端：免输入浏览记忆、图谱三色节点 + 原子事实（245 节点/260 边）
+
+## 待完成（后续可选）
+
+- 图谱页时间线/热力图视图（EverOS demo 的 Progress 视图）
+- DSH 会话实质内容导入（当前该文件仅含元数据，待 DSH 格式扩展）
+- 后台采集器的 Windows 常驻（任务计划程序/托盘 daemon）一键安装
+- 图谱节点发光效果深度定制（sigma 自定义 node program / 3D 模式）
