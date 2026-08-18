@@ -3,6 +3,7 @@
 
 import { Sigma } from 'sigma';
 import Graph from 'graphology';
+import forceAtlas2 from 'graphology-layout-forceatlas2';
 
 const api = window.memoryhub;
 
@@ -309,12 +310,19 @@ function drawGraph(g) {
       borderColor: '#ffffff88',
       borderSize: 1.5,
       type: n.type,
+      // sigma 要求节点有数值 x/y：先给随机初值，再用力导向布局计算
+      x: Math.random() * 200 - 100,
+      y: Math.random() * 200 - 100,
     });
   }
   for (const e of g.edges || []) {
     if (!graph.hasNode(e.from) || !graph.hasNode(e.to)) continue;
     graph.addEdge(e.from, e.to, { size: Math.min((e.value || 1) * 1.2, 5), color: '#58a6ff40' });
   }
+  // 力导向布局（graphology-layout-forceatlas2）：计算节点坐标形成"神经网"簇
+  try {
+    forceAtlas2.assign(graph, { iterations: 150, settings: forceAtlas2.inferSettings(graph) });
+  } catch (_) { /* 空图或布局失败时使用随机初值 */ }
   if (sigmaInstance) { sigmaInstance.kill(); sigmaInstance = null; }
   if (graph.order === 0) {
     container.innerHTML = '<div style="padding:20px;color:var(--dim)">当前过滤无节点，试试「全部」。</div>';
