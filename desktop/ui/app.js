@@ -3,6 +3,144 @@
 
 const api = window.memoryhub;
 
+// 当前记忆上下文（由文件树点击绑定，输入框留空时使用）
+let ctx = { user: '', project: '' };
+
+function setContext(user, project) {
+  if (user) ctx.user = user;
+  if (project) ctx.project = project;
+  if (user && !$('mem-user').value) $('mem-user').value = user;
+  if (project && !$('mem-project').value) $('mem-project').value = project;
+  if (user && !$('graph-user').value) $('graph-user').value = user;
+  if (project && !$('graph-project').value) $('graph-project').value = project;
+}
+
+// ---------- 记忆文件树 ----------
+const FILE_TYPE_LABEL = { episode: '会话', profile: '画像', fact: '事实', case: '案例', skill: '技能', knowledge: '知识', foresight: '前瞻', other: '文件' };
+
+function renderTree() {
+  const el = $('file-tree');
+  el.innerHTML = '加载中…';
+  api.listMemoryTree().then((tree) => {
+    if (!tree.apps.length) { el.innerHTML = '<div class="tree-row">（记忆库为空，写入对话后自动生成）</div>'; return; }
+    el.innerHTML = '';
+    for (const app of tree.apps) {
+      const appDet = document.createElement('details');
+      appDet.open = app.name === 'memoryhub';
+      appDet.innerHTML = `<summary><span class="tree-badge tb-app">${esc(app.name)}</span></summary>`;
+      const appBody = document.createElement('div');
+      for (const proj of app.projects) {
+        const projDet = document.createElement('details');
+        projDet.innerHTML = `<summary><span class="tree-badge tb-proj">${esc(proj.name)}</span></summary>`;
+        const projBody = document.createElement('div');
+        projBody.appendChild(renderUserGroup(proj.users, app.name, proj.name));
+        projBody.appendChild(renderAgentGroup(proj.agents, app.name, proj.name));
+        if (proj.knowledge.length) {
+          const kDet = document.createElement('details');
+          kDet.innerHTML = `<summary>📚 知识</summary>`;
+          const kBody = document.createElement('div');
+          for (const f of proj.knowledge) kBody.appendChild(renderFileRow(f));
+          kDet.appendChild(kBody);
+          projBody.appendChild(kDet);
+        }
+        projDet.appendChild(projBody);
+        appBody.appendChild(projDet);
+      }
+      appDet.appendChild(appBody);
+      el.appendChild(appDet);
+    }
+  }).catch((e) => { el.innerHTML = `<div class="tree-row">加载失败：${esc(String(e))}</div>`; });
+}
+
+function renderUserGroup(users, app, proj) {
+  const wrap = document.createElement('div');
+  for (const u of users) {
+    const uDet = document.createElement('details');
+    uDet.innerHTML = `<summary><span class="tree-badge tb-user">👤 ${esc(u.name)}</span></summary>`;
+    const uBody = document.createElement('div');
+    const grouped = groupFiles(u.files);
+    for (const [type, files] of Object.entries(grouped)) {
+      const gDet = document.createElement('details');
+      gDet.innerHTML = `<summary>${FILE_TYPE_LABEL[type] || type} (${files.length})</summary>`;
+      const gBody = document.createElement('div');
+      for (const f of files) gBody.appendChild(renderFileRow(f));
+      gDet.appendChild(gBody);
+      uBody.appendChild(gDet);
+    }
+    uDet.appendChild(uBody);
+    // 点击用户 → 绑定上下文并加载记忆
+    uDet.querySelector('summary').addEventListener('click', () => {
+      setContext(u.name, proj);
+      loadMemories();
+    });
+    wrap.appendChild(uDet);
+  }
+  return wrap;
+}
+
+function renderAgentGroup(agents, app, proj) {
+  const wrap = document.createElement('div');
+  for (const a of agents) {
+    const aDet = document.createElement('details');
+    aDet.innerHTML = `<summary><span class="tree-badge tb-user">🤖 ${esc(a.name)}</span></summary>`;
+    const aBody = document.createElement('div');
+    for (const f of a.files) aBody.appendChild(renderFileRow(f));
+    aDet.appendChild(aBody);
+    wrap.appendChild(aDet);
+  }
+  return wrap;
+}
+
+function groupFiles(files) {
+  const g = {};
+  for (const f of files) { (g[f.type] = g[f.type] || []).push(f); }
+  return g;
+}
+
+function renderFileRow(f) {
+  const row = document.createElement('div');
+  row.className = 'tree-row file';
+  row.innerHTML = `<span class="tree-badge tb-${f.type}">${FILE_TYPE_LABEL[f.type] || '文件'}</span> ${esc(f.label)}`;
+  row.title = f.path;
+  row.addEventListener('click', async () => {
+    document.querySelectorAll('.tree-row.file').forEach((r) => r.classList.remove('active'));
+    row.classList.add('active');
+    setContext(f.user, f.project);
+    try {
+      const md = await api.readMemoryFile(f.path);
+      showFileContent(f, md);
+    } catch (e) {
+      showFileContent(f, `加载失败：${esc(String(e))}`);
+    }
+  });
+  return row;
+}
+
+// 简易 Markdown 渲染：剥离 frontmatter，展示标题与正文
+function renderMarkdown(md) {
+  let text = String(md || '');
+  const fm = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  let meta = [];
+  if (fm) { meta = fm[1].split('\n').filter((l) => l.includes(':')); text = text.slice(fm[0].length); }
+  const lines = text.split('\n');
+  const title = lines.find((l) => /^#\s+/.test(l)) || '记忆文件';
+  const body = lines.filter((l) => !/^#\s+/.test(l)).slice(0, 60).join('\n');
+  return { title: title.replace(/^#\s+/, ''), meta, body };
+}
+
+function showFileContent(f, md) {
+  const { title, meta, body } = renderMarkdown(md);
+  const list = $('memory-list');
+  list.innerHTML = '';
+  const card = document.createElement('div');
+  card.className = 'card file-view';
+  card.innerHTML = `
+    <div class="head"><span class="title">📄 ${esc(title)}</span><span class="time">${esc(f.type)} · ${esc(f.project)}</span></div>
+    ${meta.map((m) => `<div class="body" style="color:var(--dim)">${esc(m)}</div>`).join('')}
+    <div class="body" style="margin-top:8px;white-space:pre-wrap">${esc(body)}</div>`;
+  list.appendChild(card);
+}
+
 // ---------- 通用 ----------
 function $(id) { return document.getElementById(id); }
 
@@ -42,8 +180,8 @@ document.querySelectorAll('.tab').forEach((btn) => {
 
 // ---------- 记忆页 ----------
 async function loadMemories() {
-  const user = $('mem-user').value.trim();
-  const project = $('mem-project').value.trim() || 'default';
+  const user = $('mem-user').value.trim() || ctx.user;
+  const project = $('mem-project').value.trim() || ctx.project || 'default';
   const list = $('memory-list');
   list.innerHTML = '<div class="card">加载中…</div>';
   try {
@@ -77,8 +215,8 @@ async function loadMemories() {
 }
 
 async function searchMemories() {
-  const user = $('mem-user').value.trim();
-  const project = $('mem-project').value.trim() || 'default';
+  const user = $('mem-user').value.trim() || ctx.user;
+  const project = $('mem-project').value.trim() || ctx.project || 'default';
   const query = $('mem-query').value.trim();
   if (!query) return loadMemories();
   const list = $('memory-list');
@@ -113,8 +251,8 @@ async function searchMemories() {
 // ---------- 图谱页 ----------
 let network = null;
 async function loadGraph() {
-  const user = $('graph-user').value.trim();
-  const project = $('graph-project').value.trim() || 'default';
+  const user = $('graph-user').value.trim() || ctx.user;
+  const project = $('graph-project').value.trim() || ctx.project || 'default';
   try {
     const graph = await api.loadGraph({ user: user || undefined, project });
     const nodes = new vis.DataSet((graph.nodes || []).map((n) => ({
@@ -183,10 +321,12 @@ $('btn-load-memories').addEventListener('click', loadMemories);
 $('btn-search').addEventListener('click', searchMemories);
 $('mem-query').addEventListener('keydown', (e) => { if (e.key === 'Enter') searchMemories(); });
 $('btn-refresh-graph').addEventListener('click', loadGraph);
+$('btn-refresh-tree').addEventListener('click', renderTree);
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-// 启动即检查服务状态
+// 启动即检查服务状态并加载文件树
 checkStatus();
+renderTree();

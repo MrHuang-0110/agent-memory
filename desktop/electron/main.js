@@ -10,10 +10,13 @@ const os = require('os');
 const REPO_ROOT = path.join(__dirname, '..', '..');
 const BASE_URL = process.env.MEMORYHUB_BASE_URL || 'http://127.0.0.1:8000';
 const PYTHON = process.env.MEMORYHUB_PYTHON || 'python';
+// 记忆根目录：EVEROS_ROOT 优先，默认 ~/.everos
+const MEMORY_ROOT = process.env.EVEROS_ROOT || path.join(os.homedir(), '.everos');
 
-// apiPath 白名单：仅允许本机记忆服务的 /api/v2 业务端点（M4：防 SSRF 逃逸）
+// apiPath 白名单：仅允许本机记忆服务的 /health 与 /api/v2 业务端点（M4：防 SSRF 逃逸）
 function assertSafeApiPath(p) {
-  if (typeof p !== 'string' || !/^\/api\/v2\/[a-zA-Z0-9_/-]+$/.test(p) || p.includes('@') || p.includes('//')) {
+  const ok = p === '/health' || (typeof p === 'string' && /^\/api\/v2\/[a-zA-Z0-9_/-]+$/.test(p));
+  if (typeof p !== 'string' || !ok || p.includes('@') || p.includes('//')) {
     throw new Error(`非法 apiPath: ${p}`);
   }
 }
@@ -47,6 +50,137 @@ ipcMain.handle('api:get', async (_e, apiPath) => {
   assertSafeApiPath(apiPath);
   const resp = await fetch(`${BASE_URL}${apiPath}`);
   return { status: resp.status, body: await resp.json() };
+});
+
+// ---------- 记忆文件树（全局/项目记忆浏览，免输入 user/project）----------
+const SYS_DIRS = new Set(['.index', '.tmp']);
+
+// 识别 Markdown 记忆文件类型
+function classifyFile(relPath, fileName) {
+  const p = String(relPath).replace(/\\/g, '/');  // Windows 路径统一为 / 判断
+  if (fileName === 'user.md') return 'profile';
+  if (fileName === 'agent.md') return 'agent';
+  if (fileName.includes('SKILL.md') || p.includes('/skills/')) return 'skill';
+  if (p.includes('/.atomic_facts/')) return 'fact';
+  if (p.includes('/.cases/')) return 'case';
+  if (p.includes('/.foresights/')) return 'foresight';
+  if (p.includes('/knowledge/')) return 'knowledge';
+  if (p.includes('/episodes/')) return 'episode';
+  return 'other';
+}
+
+function scanMemoryTree(root) {
+  const tree = { root, apps: [] };
+  if (!fs.existsSync(root)) return tree;
+  for (const app of fs.readdirSync(root, { withFileTypes: true })) {
+    if (!app.isDirectory() || SYS_DIRS.has(app.name)) continue;
+    const appDir = path.join(root, app.name);
+    const appNode = { name: app.name, projects: [] };
+    for (const proj of fs.readdirSync(appDir, { withFileTypes: true })) {
+      if (!proj.isDirectory()) continue;
+      const projDir = path.join(appDir, proj.name);
+      const projNode = { name: proj.name, users: [], agents: [], knowledge: [] };
+      for (const side of fs.readdirSync(projDir, { withFileTypes: true })) {
+        if (!side.isDirectory()) continue;
+        const sideDir = path.join(projDir, side.name);
+        if (side.name === 'users') {
+          for (const u of fs.readdirSync(sideDir, { withFileTypes: true })) {
+            if (!u.isDirectory()) continue;
+            projNode.users.push({ name: u.name, files: scanUserFiles(path.join(sideDir, u.name), app.name, proj.name, u.name) });
+          }
+        } else if (side.name === 'agents') {
+          for (const a of fs.readdirSync(sideDir, { withFileTypes: true })) {
+            if (!a.isDirectory()) continue;
+            projNode.agents.push({ name: a.name, files: scanUserFiles(path.join(sideDir, a.name), app.name, proj.name, a.name) });
+          }
+        } else if (side.name === 'knowledge') {
+          projNode.knowledge = scanKnowledgeFiles(sideDir, app.name, proj.name);
+        }
+      }
+      appNode.projects.push(projNode);
+    }
+    tree.apps.push(appNode);
+  }
+  return tree;
+}
+
+function scanUserFiles(userDir, app, proj, user) {
+  const files = [];
+  const walk = (dir) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        if (e.name === 'skills') {
+          // 技能目录：每个子目录含 SKILL.md
+          for (const s of fs.readdirSync(full, { withFileTypes: true })) {
+            if (!s.isDirectory()) continue;
+            const skillMd = path.join(full, s.name, 'SKILL.md');
+            if (fs.existsSync(skillMd)) {
+              files.push(makeFileNode(skillMd, app, proj, user, 'skill', s.name));
+            }
+          }
+        } else if (e.name.startsWith('.')) {
+          // 隐藏记忆类目（.atomic_facts / .cases / .foresights）
+          for (const f of fs.readdirSync(full, { withFileTypes: true })) {
+            if (!f.isFile() || !f.name.endsWith('.md')) continue;
+            const node = makeFileNode(path.join(full, f.name), app, proj, user, classifyFile(path.join(dir, e.name), f.name), f.name);
+            if (node) files.push(node);
+          }
+        }
+        // 其余目录递归
+      } else if (e.isFile() && e.name.endsWith('.md')) {
+        files.push(makeFileNode(full, app, proj, user, classifyFile(dir, e.name), e.name));
+      }
+    }
+  };
+  walk(userDir);
+  return files;
+}
+
+function scanKnowledgeFiles(dir, app, proj) {
+  const files = [];
+  const walk = (d) => {
+    let entries;
+    try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const full = path.join(d, e.name);
+      if (e.isDirectory()) walk(full);
+      else if (e.isFile() && e.name.endsWith('.md')) {
+        files.push(makeFileNode(full, app, proj, null, 'knowledge', path.relative(dir, full)));
+      }
+    }
+  };
+  walk(dir);
+  return files;
+}
+
+function makeFileNode(absPath, app, proj, user, type, label) {
+  let stat;
+  try { stat = fs.statSync(absPath); } catch { return null; }
+  return {
+    path: absPath,
+    type,
+    label,
+    app,
+    project: proj,
+    user,
+    size: stat.size,
+    mtime: stat.mtimeMs,
+  };
+}
+
+ipcMain.handle('memory:list-tree', () => scanMemoryTree(MEMORY_ROOT));
+
+ipcMain.handle('memory:read-file', (_e, absPath) => {
+  if (typeof absPath !== 'string') throw new Error('非法路径');
+  const resolved = path.resolve(absPath);
+  // 仅允许读取记忆根目录内的 Markdown
+  if (!resolved.startsWith(path.resolve(MEMORY_ROOT)) || !resolved.endsWith('.md')) {
+    throw new Error('仅允许读取记忆根目录内的 .md 文件');
+  }
+  return fs.readFileSync(resolved, 'utf8');
 });
 
 // ---------- 图谱数据（spawn python graph.py）----------

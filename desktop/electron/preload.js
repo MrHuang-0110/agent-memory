@@ -6,4 +6,6 @@ contextBridge.exposeInMainWorld('memoryhub', {
   apiGet: (p) => ipcRenderer.invoke('api:get', p),
   loadGraph: (opts) => ipcRenderer.invoke('graph:load', opts),
   applyConfig: (opts) => ipcRenderer.invoke('config:apply', opts),
+  listMemoryTree: () => ipcRenderer.invoke('memory:list-tree'),
+  readMemoryFile: (p) => ipcRenderer.invoke('memory:read-file', p),
 });

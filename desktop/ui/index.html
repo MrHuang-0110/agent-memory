@@ -18,68 +18,80 @@
   </header>
 
   <main>
-    <!-- ============ 记忆页 ============ -->
-    <section id="tab-memory" class="panel active">
-      <div class="toolbar">
-        <input id="mem-user" placeholder="user_id（默认自动）" />
-        <input id="mem-project" placeholder="project_id（默认自动）" />
-        <button id="btn-load-memories">加载记忆</button>
-        <input id="mem-query" placeholder="搜索相关记忆…" />
-        <button id="btn-search">搜索</button>
+    <!-- ============ 左侧：记忆文件树（免输入） ============ -->
+    <aside id="file-panel">
+      <div class="file-panel-header">
+        <span>🧠 记忆文件</span>
+        <button id="btn-refresh-tree" title="刷新文件树">⟳</button>
       </div>
-      <div id="memory-list" class="list"></div>
-    </section>
+      <div id="file-tree" class="file-tree">加载中…</div>
+    </aside>
 
-    <!-- ============ 图谱页 ============ -->
-    <section id="tab-graph" class="panel">
-      <div class="toolbar">
-        <input id="graph-user" placeholder="user_id（默认自动）" />
-        <input id="graph-project" placeholder="project_id（默认自动）" />
-        <button id="btn-refresh-graph">刷新图谱</button>
-        <label class="auto"><input type="checkbox" id="graph-auto" checked /> 自动刷新（30s）</label>
-      </div>
-      <div id="graph-canvas"></div>
-      <div id="graph-legend">
-        <span class="lg episode">会话记忆</span>
-        <span class="lg topic">主题/关键词</span>
-        <span class="lg trait">用户画像特质</span>
-      </div>
-    </section>
+    <!-- ============ 右侧：内容区 ============ -->
+    <div class="content">
+      <!-- 记忆页 -->
+      <section id="tab-memory" class="panel active">
+        <div class="toolbar">
+          <input id="mem-user" placeholder="user_id（自动）" />
+          <input id="mem-project" placeholder="project_id（自动）" />
+          <button id="btn-load-memories">加载记忆</button>
+          <input id="mem-query" placeholder="搜索相关记忆…" />
+          <button id="btn-search">搜索</button>
+        </div>
+        <div id="memory-list" class="list"></div>
+      </section>
 
-    <!-- ============ 配置页 ============ -->
-    <section id="tab-config" class="panel">
-      <div class="config-box">
-        <h2>LLM 配置（只需一个 Key）</h2>
-        <p class="hint">EverOS 记忆服务需要配置一个 OpenAI 兼容 LLM 端点。选择服务商并填入 API Key，点击应用后写入 <code>~/.everos/everos.toml</code>，随后启动记忆服务即可自动管理。</p>
-        <div class="row">
-          <label>服务商</label>
-          <select id="cfg-provider">
-            <option value="dashscope">阿里云百炼 DashScope（推荐）</option>
-            <option value="reasonix">本机 Reasonix（token-rhythm DeepSeek）</option>
-            <option value="openrouter">OpenRouter</option>
-            <option value="ollama">Ollama（本地，无需 Key）</option>
-            <option value="custom">自定义 OpenAI 兼容端点</option>
-          </select>
+      <!-- 图谱页 -->
+      <section id="tab-graph" class="panel">
+        <div class="toolbar">
+          <input id="graph-user" placeholder="user_id（自动）" />
+          <input id="graph-project" placeholder="project_id（自动）" />
+          <button id="btn-refresh-graph">刷新图谱</button>
+          <label class="auto"><input type="checkbox" id="graph-auto" checked /> 自动刷新（30s）</label>
         </div>
-        <div class="row">
-          <label>API Key</label>
-          <input id="cfg-key" type="password" placeholder="sk-…（ollama 可留空）" />
+        <div id="graph-canvas"></div>
+        <div id="graph-legend">
+          <span class="lg episode">会话记忆</span>
+          <span class="lg topic">主题/关键词</span>
+          <span class="lg trait">用户画像特质</span>
         </div>
-        <div class="row">
-          <label>模型（可选）</label>
-          <input id="cfg-model" placeholder="留空使用服务商默认" />
+      </section>
+
+      <!-- 配置页 -->
+      <section id="tab-config" class="panel">
+        <div class="config-box">
+          <h2>LLM 配置（只需一个 Key）</h2>
+          <p class="hint">EverOS 记忆服务需要配置一个 OpenAI 兼容 LLM 端点。选择服务商并填入 API Key，点击应用后写入 <code>~/.everos/everos.toml</code>，随后启动记忆服务即可自动管理。</p>
+          <div class="row">
+            <label>服务商</label>
+            <select id="cfg-provider">
+              <option value="dashscope">阿里云百炼 DashScope（推荐）</option>
+              <option value="reasonix">本机 Reasonix（token-rhythm DeepSeek）</option>
+              <option value="openrouter">OpenRouter</option>
+              <option value="ollama">Ollama（本地，无需 Key）</option>
+              <option value="custom">自定义 OpenAI 兼容端点</option>
+            </select>
+          </div>
+          <div class="row">
+            <label>API Key</label>
+            <input id="cfg-key" type="password" placeholder="sk-…（ollama 可留空）" />
+          </div>
+          <div class="row">
+            <label>模型（可选）</label>
+            <input id="cfg-model" placeholder="留空使用服务商默认" />
+          </div>
+          <div class="row">
+            <label>Base URL（可选）</label>
+            <input id="cfg-base-url" placeholder="留空使用服务商默认" />
+          </div>
+          <button id="btn-apply-config">应用配置</button>
+          <pre id="cfg-result" class="result"></pre>
+          <h3>启动记忆服务</h3>
+          <p class="hint">在项目根目录运行：<code>scripts\everos.bat server start</code>（或直接使用下方按钮尝试）。</p>
+          <button id="btn-start-hint">如何启动</button>
         </div>
-        <div class="row">
-          <label>Base URL（可选）</label>
-          <input id="cfg-base-url" placeholder="留空使用服务商默认" />
-        </div>
-        <button id="btn-apply-config">应用配置</button>
-        <pre id="cfg-result" class="result"></pre>
-        <h3>启动记忆服务</h3>
-        <p class="hint">在项目根目录运行：<code>scripts\everos.bat server start</code>（或直接使用下方按钮尝试）。</p>
-        <button id="btn-start-hint">如何启动</button>
-      </div>
-    </section>
+      </section>
+    </div>
   </main>
 
   <script src="../node_modules/vis-network/dist/vis-network.min.js"></script>

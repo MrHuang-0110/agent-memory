@@ -18,6 +18,33 @@ nav { display: flex; gap: 6px; flex: 1; }
 .status.err { color: #f85149; }
 
 main { flex: 1; display: flex; min-height: 0; }
+
+/* ---------- 左侧：记忆文件树 ---------- */
+#file-panel { width: 300px; min-width: 240px; display: flex; flex-direction: column; border-right: 1px solid var(--border); background: var(--panel); }
+.file-panel-header { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 600; }
+.file-panel-header button { background: transparent; border: none; color: var(--dim); font-size: 15px; cursor: pointer; }
+.file-panel-header button:hover { color: var(--accent); }
+.file-tree { flex: 1; overflow: auto; padding: 8px; font-size: 12px; }
+.file-tree summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 4px; padding: 3px 6px; border-radius: 5px; color: var(--fg); user-select: none; }
+.file-tree summary::-webkit-details-marker { display: none; }
+.file-tree summary::before { content: "▸"; color: var(--dim); transition: transform .15s; font-size: 10px; }
+.file-tree details[open] > summary::before { transform: rotate(90deg); }
+.file-tree summary:hover { background: #21262d; }
+.file-tree .tree-row { display: flex; align-items: center; gap: 5px; padding: 3px 6px; border-radius: 5px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.file-tree .tree-row:hover { background: #21262d; }
+.file-tree .tree-row.file { color: var(--dim); }
+.file-tree .tree-row.file:hover { color: var(--fg); }
+.file-tree .tree-row.active { background: #1f2937; color: var(--accent); }
+.tree-badge { font-size: 10px; padding: 0 5px; border-radius: 8px; opacity: .85; }
+.tb-app { color: #58a6ff; } .tb-proj { color: #d29922; } .tb-user { color: #3fb950; }
+.tb-episode { background: #1c2333; color: var(--episode); }
+.tb-profile { background: #2d1b3d; color: var(--trait); }
+.tb-fact { background: #15261d; color: var(--topic); }
+.tb-skill { background: #26251a; color: #e3b341; }
+.tb-knowledge { background: #1c2733; color: #79c0ff; }
+
+/* ---------- 右侧内容区 ---------- */
+.content { flex: 1; display: flex; min-width: 0; }
 .panel { display: none; flex: 1; flex-direction: column; padding: 16px 20px; min-height: 0; }
 .panel.active { display: flex; }
 .toolbar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
